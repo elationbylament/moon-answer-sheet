@@ -1,0 +1,72 @@
+// Generated file, DON'T EDIT IT
+package "elationbylament/moon-answer-sheet"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const PAGE_HEIGHT : Int32 = 1123
+
+pub const PAGE_WIDTH : Int32 = 794
+
+pub fn choice_section(String, Int32, options? : Int32, start? : Int32, multiple? : Bool) -> Section
+
+pub fn demo_config() -> SheetConfig
+
+pub fn escape_xml(String) -> String
+
+pub fn fill_blank_section(String, Int32, start? : Int32) -> Section
+
+pub fn kind_label(QuestionKind) -> String
+
+pub fn option_label(Int32) -> String
+
+pub fn page_count(SheetConfig) -> Int32
+
+pub fn render_page(SheetConfig, Int32) -> String
+
+pub fn render_pages(SheetConfig) -> Array[String]
+
+pub fn render_svg(SheetConfig) -> String
+
+pub fn sheet_config(String, Array[Section], subtitle? : String, columns? : Int32, show_student_info? : Bool) -> SheetConfig
+
+pub fn total_questions(SheetConfig) -> Int32
+
+pub fn true_false_section(String, Int32, start? : Int32) -> Section
+
+pub fn validate(SheetConfig) -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub enum QuestionKind {
+  SingleChoice
+  MultipleChoice
+  TrueFalse
+  FillBlank
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Section {
+  title : String
+  kind : QuestionKind
+  count : Int32
+  options : Int32
+  start : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SheetConfig {
+  title : String
+  subtitle : String
+  sections : Array[Section]
+  columns : Int32
+  show_student_info : Bool
+}
+
+// Type aliases
+
+// Traits
