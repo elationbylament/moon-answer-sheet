@@ -1,0 +1,5 @@
+import {
+  "elationbylament/moon-answer-sheet" @lib,
+}
+
+pkgtype(kind: "executable")
