@@ -152,10 +152,23 @@ fn pdf_question_cell(
   y : Int32,
   cell_width : Int32,
 ) -> Unit {
-  pdf_text(sb, x + 4, y + 22, 15, "start", true, "\{number}.")
+  let block_width = 44 + section.options * 40 - 10
+  let offset = if section.kind == SingleChoice ||
+    section.kind == MultipleChoice ||
+    section.kind == TrueFalse {
+    let o = (cell_width - block_width) / 2
+    if o > 0 {
+      o
+    } else {
+      0
+    }
+  } else {
+    8
+  }
+  pdf_text(sb, x + offset + 4, y + 22, 15, "start", true, "\{number}.")
   match section.kind {
     Subjective => {
-      let box_height = 26 + section.lines * 28
+      let box_height = 26 + section.lines * 26
       pdf_rect(sb, x, y + 2, cell_width, box_height, false, false)
       let score_text = if section.score > 0 {
         "（\{section.score} 分）"
@@ -172,7 +185,7 @@ fn pdf_question_cell(
         "\{score_text}请在答题区域内作答，超出区域无效",
       )
       for i in 0..<section.lines {
-        let line_y = y + 26 + (i + 1) * 28
+        let line_y = y + 26 + (i + 1) * 26
         pdf_line(sb, x + 10, line_y, x + cell_width - 10, line_y, true)
       }
     }
@@ -180,13 +193,13 @@ fn pdf_question_cell(
       pdf_line(sb, x + 44, y + 26, x + cell_width - 16, y + 26, false)
     TrueFalse =>
       for i, label in ["√", "×"] {
-        let box_x = x + 44 + i * 40
+        let box_x = x + offset + 44 + i * 40
         pdf_rect(sb, box_x, y + 4, 30, 22, false, false)
         pdf_text(sb, box_x + 15, y + 20, 14, "middle", false, label)
       }
     SingleChoice | MultipleChoice =>
       for i in 0..<section.options {
-        let box_x = x + 44 + i * 40
+        let box_x = x + offset + 44 + i * 40
         pdf_rect(sb, box_x, y + 4, 30, 22, false, false)
         pdf_text(sb, box_x + 15, y + 20, 14, "middle", false, option_label(i))
       }
@@ -223,95 +236,120 @@ fn pdf_page_content(
   let content_width = PAGE_WIDTH - MARGIN * 2
   let mut y = MARGIN
   if page_index == 0 {
-    pdf_text(sb, PAGE_WIDTH / 2, y + 26, 26, "middle", true, config.title)
-    y += 42
+    pdf_text(sb, PAGE_WIDTH / 2, y + 24, 24, "middle", true, config.title)
+    y += 36
     if !config.subtitle.trim().is_empty() {
-      pdf_text(sb, PAGE_WIDTH / 2, y + 14, 15, "middle", false, config.subtitle)
-      y += 26
+      pdf_text(sb, PAGE_WIDTH / 2, y + 13, 13, "middle", false, config.subtitle)
+      y += 22
     }
-    y += 10
+    y += 8
     if config.show_student_info {
       let fields = ["姓名", "班级", "座位号", "考号"]
       let field_width = content_width / 4
+      pdf_rect(sb, MARGIN, y, content_width, 34, false, false)
       for i, label in fields {
         let fx = MARGIN + i * field_width
-        pdf_text(sb, fx, y + 20, 15, "start", false, label + "：")
-        pdf_line(sb, fx + 52, y + 24, fx + field_width - 14, y + 24, false)
+        if i > 0 {
+          pdf_line(sb, fx, y, fx, y + 34, false)
+        }
+        pdf_text(sb, fx + 10, y + 22, 14, "start", false, label + "：")
+        let line_x = fx + 16 + label.length() * 14
+        pdf_line(sb, line_x, y + 25, fx + field_width - 10, y + 25, true)
       }
-      y += 38
+      y += 42
     }
     if config.show_notices || config.show_barcode_area {
-      let notice_width = content_width * 3 / 5
+      let notice_width = 400
       if config.show_notices {
-        pdf_rect(sb, MARGIN, y, notice_width, 64, false, false)
-        pdf_text(sb, MARGIN + 10, y + 20, 13, "start", true, "注意事项")
+        pdf_rect(sb, MARGIN, y, notice_width, 76, false, false)
+        pdf_text(sb, MARGIN + 12, y + 20, 13, "start", true, "注意事项")
         pdf_text(
           sb,
-          MARGIN + 10,
+          MARGIN + 12,
           y + 40,
           12,
           "start",
           false,
-          "1. 选择题用 2B 铅笔填涂，修改时用橡皮擦干净。",
+          "1. 选择题用 2B 铅笔填涂，修改时擦干净。",
         )
         pdf_text(
           sb,
-          MARGIN + 10,
+          MARGIN + 12,
           y + 57,
           12,
           "start",
           false,
-          "2. 非选择题用 0.5mm 黑色签字笔书写，勿折叠、勿涂改定位点。",
+          "2. 非选择题用 0.5mm 黑色签字笔书写。",
+        )
+        pdf_text(
+          sb,
+          MARGIN + 12,
+          y + 72,
+          12,
+          "start",
+          false,
+          "3. 保持卡面清洁，勿折叠、勿涂改定位点。",
         )
       }
       if config.show_barcode_area {
-        let bx = MARGIN + notice_width + 16
-        let bw = content_width - notice_width - 16
-        pdf_rect(sb, bx, y, bw, 44, false, true)
+        let bx = MARGIN + notice_width + 12
+        let bw = content_width - notice_width - 12
+        pdf_rect(sb, bx, y, bw, 48, false, true)
         pdf_text(
           sb,
           bx + bw / 2,
-          y + 27,
+          y + 29,
           13,
           "middle",
           false,
           "条形码粘贴区",
         )
-        pdf_rect(sb, bx, y + 50, 14, 14, false, false)
+        pdf_rect(sb, bx, y + 56, 14, 14, false, false)
         pdf_text(
           sb,
           bx + 20,
-          y + 62,
+          y + 68,
           12,
           "start",
           false,
           "缺考标记（监考员填涂）",
         )
       }
-      y += 72
+      y += 84
     }
     if config.exam_number_digits > 0 {
-      pdf_text(sb, MARGIN, y + 18, 14, "start", true, "考号填涂区")
+      let digit_width = 52
+      let grid_width = config.exam_number_digits * digit_width
+      let grid_x = MARGIN + (content_width - grid_width) / 2
       pdf_text(
         sb,
-        MARGIN + 96,
-        y + 18,
-        12,
-        "start",
-        false,
-        "（用 2B 铅笔将对应数字涂黑）",
+        PAGE_WIDTH / 2,
+        y + 16,
+        14,
+        "middle",
+        true,
+        "考号填涂区（用 2B 铅笔将对应数字涂黑）",
       )
-      y += 26
+      y += 24
+      pdf_rect(
+        sb,
+        grid_x - 12,
+        y - 2,
+        grid_width + 24,
+        24 + 10 * 16 + 12,
+        false,
+        false,
+      )
       for d in 0..<config.exam_number_digits {
-        let dx = MARGIN + d * 44
-        pdf_rect(sb, dx, y, 34, 20, false, false)
+        let dx = grid_x + d * digit_width
+        pdf_rect(sb, dx + 9, y, 34, 20, false, false)
         for n in 0..<10 {
-          let by = y + 24 + n * 19
-          pdf_rect(sb, dx + 4, by, 26, 16, false, false)
-          pdf_text(sb, dx + 17, by + 13, 12, "middle", false, "\{n}")
+          let by = y + 24 + n * 16
+          pdf_rect(sb, dx + 13, by, 26, 14, false, false)
+          pdf_text(sb, dx + 26, by + 11, 11, "middle", false, "\{n}")
         }
       }
-      y += 24 + 10 * 19 + 8
+      y += 24 + 10 * 16 + 14
     }
   } else {
     pdf_text(sb, MARGIN, y + 18, 14, "start", true, config.title + "（续）")
@@ -321,10 +359,17 @@ fn pdf_page_content(
     match row {
       Heading(section) => {
         let heading = "\{section.title}（共 \{section.count} 题，\{kind_label(section.kind)}）"
-        pdf_text(sb, MARGIN, y + 24, 17, "start", true, heading)
-        let score_x = PAGE_WIDTH - MARGIN - 96
-        pdf_rect(sb, score_x, y + 4, 96, 26, false, false)
-        pdf_text(sb, score_x + 8, y + 22, 13, "start", false, "得分")
+        sb.write_string("0.94 g\n")
+        pdf_rect(sb, MARGIN, y + 4, content_width, 30, true, false)
+        sb.write_string("0 g\n")
+        pdf_rect(sb, MARGIN, y + 4, content_width, 30, false, false)
+        pdf_text(sb, MARGIN + 12, y + 25, 16, "start", true, heading)
+        let score_x = PAGE_WIDTH - MARGIN - 108
+        sb.write_string("1 g\n")
+        pdf_rect(sb, score_x, y + 8, 96, 22, true, false)
+        sb.write_string("0 g\n")
+        pdf_rect(sb, score_x, y + 8, 96, 22, false, false)
+        pdf_text(sb, score_x + 8, y + 24, 13, "start", false, "得分")
         y += SECTION_HEADER_HEIGHT
       }
       Questions(section, numbers) => {
