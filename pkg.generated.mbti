@@ -24,13 +24,19 @@ pub fn option_label(Int32) -> String
 
 pub fn page_count(SheetConfig) -> Int32
 
+pub fn render_html(SheetConfig) -> String
+
 pub fn render_page(SheetConfig, Int32) -> String
 
 pub fn render_pages(SheetConfig) -> Array[String]
 
+pub fn render_pdf(SheetConfig) -> String
+
 pub fn render_svg(SheetConfig) -> String
 
-pub fn sheet_config(String, Array[Section], subtitle? : String, columns? : Int32, show_student_info? : Bool) -> SheetConfig
+pub fn sheet_config(String, Array[Section], subtitle? : String, columns? : Int32, show_student_info? : Bool, exam_number_digits? : Int32, show_barcode_area? : Bool, show_notices? : Bool) -> SheetConfig
+
+pub fn subjective_section(String, Int32, lines? : Int32, start? : Int32, score? : Int32) -> Section
 
 pub fn total_questions(SheetConfig) -> Int32
 
@@ -47,6 +53,7 @@ pub enum QuestionKind {
   MultipleChoice
   TrueFalse
   FillBlank
+  Subjective
 }
 
 #derive(Eq, @debug.Debug)
@@ -56,6 +63,8 @@ pub(all) struct Section {
   count : Int32
   options : Int32
   start : Int32
+  lines : Int32
+  score : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -65,6 +74,9 @@ pub(all) struct SheetConfig {
   sections : Array[Section]
   columns : Int32
   show_student_info : Bool
+  exam_number_digits : Int32
+  show_barcode_area : Bool
+  show_notices : Bool
 }
 
 // Type aliases

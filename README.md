@@ -1,8 +1,10 @@
 # moon-answer-sheet
 
-用 MoonBit 生成可打印的 A4 答题卡（SVG）。老师把一场考试描述成若干大题
-（单项选择、多项选择、判断、填空），库负责校验配置、按列排版、A4 分页，
-输出确定性的 SVG 文本。零第三方依赖，只用 MoonBit core，native / JS /
+用 MoonBit 生成可打印的 A4 答题卡（SVG / PDF / HTML）。老师把一场考试描述成若干大题
+（单项选择、多项选择、判断、填空、主观题），库负责校验配置、按列排版、
+A4 分页，输出确定性的 SVG 文本或 print-ready PDF。卡面按正规答题卡构成：
+手写信息区、条形码粘贴区、注意事项、缺考标记、考号填涂区、四角定位黑块、
+选择题填涂区与非选择题书写区。零第三方依赖，只用 MoonBit core，native / JS /
 WebAssembly 三个目标都能跑。
 
 Generate printable A4 answer sheets as SVG with MoonBit. Describe an exam
@@ -14,12 +16,15 @@ Zero dependencies beyond MoonBit core.
 ## 快速开始 / Quick start
 
 ```bash
-moon run cmd/main > answer-sheet.svg
+moon run cmd/main > answer-sheet.svg   # SVG
+moon run cmd/pdf  > answer-sheet.pdf   # PDF（A4，可直接打印）
+moon run cmd/html > answer-sheet.html  # 浏览器打开打印/另存 PDF
 ```
 
 用浏览器打开 `answer-sheet.svg` 即可预览和打印。仓库里也附了一份生成好的
-演示：[`examples/demo.svg`](examples/demo.svg)（20 道单选 + 10 道判断 +
-10 道填空）。
+演示：[`examples/demo.pdf`](examples/demo.pdf) /
+[`examples/demo.svg`](examples/demo.svg)（20 道单选 + 10 道判断 +
+10 道填空 + 2 道解答题，两页）。
 
 ## 用法 / Usage
 
@@ -55,7 +60,9 @@ let pages = @lib.render_pages(config) // 每页一份独立的 A4 SVG，方便�
 
 ## 功能 / Features
 
-- 四种题型：单选（圆角框）、多选（方框）、判断（√ / ×）、填空（横线）
+- 五种题型：单选（圆角框）、多选（方框）、判断（√ / ×）、填空（横线）、主观题（带横线的书写框，可标分值）
+- 正规卡面：四角定位黑块、外边框、姓名/班级/座位号/考号手写区、注意事项框、条形码粘贴区、缺考标记、考号 0–9 填涂区（位数可调）、每大题得分栏
+- 三种输出：SVG（预览）、PDF（A4 直接打印，内置中文标准字体引用）、HTML（浏览器打印）
 - 题号跨大题连续编号（`start` 指定每大题起始题号）
 - 每行题数可调（1–5 列），填空题自动收窄到最多 2 列保证书写宽度
 - 标题、副标题、姓名/班级/考号栏，页脚带页码，多页自动加“（续）”页眉
@@ -70,9 +77,12 @@ let pages = @lib.render_pages(config) // 每页一份独立的 A4 SVG，方便�
 | `choice_section(title, count, options~=4, start~=1, multiple~=false)` | 选择题大题 |
 | `true_false_section(title, count, start~=1)` | 判断题大题 |
 | `fill_blank_section(title, count, start~=1)` | 填空题大题 |
+| `subjective_section(title, count, lines~=8, start~=1, score~=0)` | 主观题大题 |
 | `sheet_config(title, sections, subtitle~="", columns~=3, show_student_info~=true)` | 整张答题卡配置 |
 | `validate(config) -> Array[String]` | 校验配置，返回所有问题 |
 | `render_svg(config) -> String` | 全部页面拼成一张 SVG |
+| `render_pdf(config) -> String` | A4 PDF 文档（ASCII 文本，写成 .pdf 即可） |
+| `render_html(config) -> String` | 可打印 HTML（每页一张 A4 SVG） |
 | `render_pages(config) -> Array[String]` | 每页一份 A4 SVG |
 | `render_page(config, index) -> String` | 指定页（从 0 开始），越界返回空串 |
 | `page_count(config) -> Int` | 总页数 |
@@ -84,7 +94,9 @@ let pages = @lib.render_pages(config) // 每页一份独立的 A4 SVG，方便�
 ```bash
 moon check --deny-warn
 moon test
-moon run cmd/main > answer-sheet.svg
+moon run cmd/main > answer-sheet.svg   # SVG
+moon run cmd/pdf  > answer-sheet.pdf   # PDF（A4，可直接打印）
+moon run cmd/html > answer-sheet.html  # 浏览器打开打印/另存 PDF
 ```
 
 ## 参赛说明

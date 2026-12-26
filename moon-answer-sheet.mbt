@@ -16,6 +16,7 @@ pub enum QuestionKind {
   MultipleChoice
   TrueFalse
   FillBlank
+  Subjective
 }
 
 ///|
@@ -33,6 +34,8 @@ pub(all) struct Section {
   count : Int32
   options : Int32
   start : Int32
+  lines : Int32
+  score : Int32
 }
 
 ///|
@@ -48,6 +51,9 @@ pub(all) struct SheetConfig {
   sections : Array[Section]
   columns : Int32
   show_student_info : Bool
+  exam_number_digits : Int32
+  show_barcode_area : Bool
+  show_notices : Bool
 }
 
 ///|
@@ -88,6 +94,8 @@ pub fn choice_section(
     count,
     options,
     start,
+    lines: 0,
+    score: 0,
   }
 }
 
@@ -98,7 +106,7 @@ pub fn true_false_section(
   count : Int32,
   start~ : Int32 = 1,
 ) -> Section {
-  { title, kind: TrueFalse, count, options: 2, start, }
+  { title, kind: TrueFalse, count, options: 2, start, lines: 0, score: 0, }
 }
 
 ///|
@@ -108,7 +116,21 @@ pub fn fill_blank_section(
   count : Int32,
   start~ : Int32 = 1,
 ) -> Section {
-  { title, kind: FillBlank, count, options: 0, start, }
+  { title, kind: FillBlank, count, options: 0, start, lines: 0, score: 0, }
+}
+
+///|
+/// Convenience constructor for a subjective (written-answer) section.
+/// Each question gets a bordered writing box with `lines` ruled lines;
+/// `score` is the points per question, shown in the box header.
+pub fn subjective_section(
+  title : String,
+  count : Int32,
+  lines~ : Int32 = 8,
+  start~ : Int32 = 1,
+  score~ : Int32 = 0,
+) -> Section {
+  { title, kind: Subjective, count, options: 0, start, lines, score, }
 }
 
 ///|
@@ -119,8 +141,20 @@ pub fn sheet_config(
   subtitle~ : String = "",
   columns~ : Int32 = 3,
   show_student_info~ : Bool = true,
+  exam_number_digits~ : Int32 = 8,
+  show_barcode_area~ : Bool = true,
+  show_notices~ : Bool = true,
 ) -> SheetConfig {
-  { title, subtitle, sections, columns, show_student_info, }
+  {
+    title,
+    subtitle,
+    sections,
+    columns,
+    show_student_info,
+    exam_number_digits,
+    show_barcode_area,
+    show_notices,
+  }
 }
 
 ///|
@@ -131,6 +165,7 @@ pub fn kind_label(kind : QuestionKind) -> String {
     MultipleChoice => "多项选择题"
     TrueFalse => "判断题"
     FillBlank => "填空题"
+    Subjective => "主观题"
   }
 }
 
@@ -167,6 +202,11 @@ pub fn validate(config : SheetConfig) -> Array[String] {
   if config.sections.is_empty() {
     errors.push("at least one section is required")
   }
+  if config.exam_number_digits < 0 || config.exam_number_digits > 12 {
+    errors.push(
+      "exam_number_digits must be between 0 and 12, got \{config.exam_number_digits}",
+    )
+  }
   if config.columns < 1 || config.columns > 5 {
     errors.push("columns must be between 1 and 5, got \{config.columns}")
   }
@@ -192,6 +232,15 @@ pub fn validate(config : SheetConfig) -> Array[String] {
           )
         }
       TrueFalse | FillBlank => ()
+      Subjective =>
+        if section.lines < 1 || section.lines > 40 {
+          errors.push(
+            "\{place}: lines must be between 1 and 40, got \{section.lines}",
+          )
+        }
+    }
+    if section.score < 0 {
+      errors.push("\{place}: score must not be negative, got \{section.score}")
     }
     total += section.count
   }
@@ -240,7 +289,9 @@ fn row_height(row : Row) -> Int32 {
 
 ///|
 fn columns_for(config : SheetConfig, section : Section) -> Int32 {
-  if section.kind == FillBlank && config.columns > 2 {
+  if section.kind == Subjective {
+    1
+  } else if section.kind == FillBlank && config.columns > 2 {
     2
   } else if config.columns < 1 {
     1
@@ -270,12 +321,18 @@ fn build_rows(config : SheetConfig) -> Array[Row] {
 ///|
 /// Vertical space taken by the title block on the first page.
 fn first_page_header_height(config : SheetConfig) -> Int32 {
-  let mut height = 84
+  let mut height = 100
   if !config.subtitle.trim().is_empty() {
     height += 26
   }
   if config.show_student_info {
-    height += 40
+    height += 38
+  }
+  if config.show_notices || config.show_barcode_area {
+    height += 72
+  }
+  if config.exam_number_digits > 0 {
+    height += 248
   }
   height
 }
@@ -338,6 +395,32 @@ fn render_question_cell(
 ) -> Unit {
   text_element(sb, x + 4, y + 22, 15, "start", true, "\{number}.")
   match section.kind {
+    Subjective => {
+      let box_height = 26 + section.lines * 28
+      sb.write_string(
+        "<rect x=\"\{x}\" y=\"\{y + 2}\" width=\"\{cell_width}\" height=\"\{box_height}\" fill=\"none\" stroke=\"#333\"/>\n",
+      )
+      let score_text = if section.score > 0 {
+        "（\{section.score} 分）"
+      } else {
+        ""
+      }
+      text_element(
+        sb,
+        x + cell_width - 10,
+        y + 20,
+        12,
+        "end",
+        false,
+        "\{score_text}请在答题区域内作答，超出区域无效",
+      )
+      for i in 0..<section.lines {
+        let line_y = y + 26 + (i + 1) * 28
+        sb.write_string(
+          "<line x1=\"\{x + 10}\" y1=\"\{line_y}\" x2=\"\{x + cell_width - 10}\" y2=\"\{line_y}\" stroke=\"#bbb\" stroke-width=\"1\"/>\n",
+        )
+      }
+    }
     FillBlank => {
       let line_x = x + 44
       let line_end = x + cell_width - 16
@@ -386,15 +469,31 @@ fn render_page_body(
   sb.write_string(
     "<rect x=\"0\" y=\"\{y_offset}\" width=\"\{PAGE_WIDTH}\" height=\"\{PAGE_HEIGHT}\" fill=\"white\"/>\n",
   )
+  // Scanner定位黑块 at the four corners, outside the content border.
+  for
+    corner in [
+      (24, 24),
+      (PAGE_WIDTH - 42, 24),
+      (24, PAGE_HEIGHT - 42),
+      (PAGE_WIDTH - 42, PAGE_HEIGHT - 42),
+    ] {
+    sb.write_string(
+      "<rect x=\"\{corner.0}\" y=\"\{y_offset + corner.1}\" width=\"18\" height=\"18\" fill=\"black\"/>\n",
+    )
+  }
+  sb.write_string(
+    "<rect x=\"\{MARGIN - 16}\" y=\"\{y_offset + MARGIN - 16}\" width=\"\{PAGE_WIDTH - (MARGIN - 16) * 2}\" height=\"\{PAGE_HEIGHT - (MARGIN - 16) * 2}\" fill=\"none\" stroke=\"#333\" stroke-width=\"1.5\"/>\n",
+  )
+  let content_width = PAGE_WIDTH - MARGIN * 2
   let mut y = y_offset + MARGIN
   if page_index == 0 {
-    text_element(sb, PAGE_WIDTH / 2, y + 28, 26, "middle", true, config.title)
-    y += 44
+    text_element(sb, PAGE_WIDTH / 2, y + 26, 26, "middle", true, config.title)
+    y += 42
     if !config.subtitle.trim().is_empty() {
       text_element(
         sb,
         PAGE_WIDTH / 2,
-        y + 16,
+        y + 14,
         15,
         "middle",
         false,
@@ -402,10 +501,102 @@ fn render_page_body(
       )
       y += 26
     }
+    y += 10
     if config.show_student_info {
-      let info = "姓名：____________    班级：____________    考号：____________"
-      text_element(sb, PAGE_WIDTH / 2, y + 22, 15, "middle", false, info)
-      y += 40
+      let fields = ["姓名", "班级", "座位号", "考号"]
+      let field_width = content_width / 4
+      for i, label in fields {
+        let fx = MARGIN + i * field_width
+        text_element(sb, fx, y + 20, 15, "start", false, label + "：")
+        sb.write_string(
+          "<line x1=\"\{fx + 52}\" y1=\"\{y + 24}\" x2=\"\{fx + field_width - 14}\" y2=\"\{y + 24}\" stroke=\"#333\"/>\n",
+        )
+      }
+      y += 38
+    }
+    if config.show_notices || config.show_barcode_area {
+      let notice_width = content_width * 3 / 5
+      if config.show_notices {
+        sb.write_string(
+          "<rect x=\"\{MARGIN}\" y=\"\{y}\" width=\"\{notice_width}\" height=\"64\" fill=\"none\" stroke=\"#333\"/>\n",
+        )
+        text_element(sb, MARGIN + 10, y + 20, 13, "start", true, "注意事项")
+        text_element(
+          sb,
+          MARGIN + 10,
+          y + 40,
+          12,
+          "start",
+          false,
+          "1. 选择题用 2B 铅笔填涂，修改时用橡皮擦干净。",
+        )
+        text_element(
+          sb,
+          MARGIN + 10,
+          y + 57,
+          12,
+          "start",
+          false,
+          "2. 非选择题用 0.5mm 黑色签字笔书写，勿折叠、勿涂改定位点。",
+        )
+      }
+      if config.show_barcode_area {
+        let bx = MARGIN + notice_width + 16
+        let bw = content_width - notice_width - 16
+        sb.write_string(
+          "<rect x=\"\{bx}\" y=\"\{y}\" width=\"\{bw}\" height=\"44\" fill=\"none\" stroke=\"#333\" stroke-dasharray=\"5 4\"/>\n",
+        )
+        text_element(
+          sb,
+          bx + bw / 2,
+          y + 27,
+          13,
+          "middle",
+          false,
+          "条形码粘贴区",
+        )
+        sb.write_string(
+          "<rect x=\"\{bx}\" y=\"\{y + 50}\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"#333\"/>\n",
+        )
+        text_element(
+          sb,
+          bx + 20,
+          y + 62,
+          12,
+          "start",
+          false,
+          "缺考标记（监考员填涂）",
+        )
+      }
+      y += 72
+    }
+    if config.exam_number_digits > 0 {
+      text_element(sb, MARGIN, y + 18, 14, "start", true, "考号填涂区")
+      text_element(
+        sb,
+        MARGIN + 96,
+        y + 18,
+        12,
+        "start",
+        false,
+        "（用 2B 铅笔将对应数字涂黑）",
+      )
+      y += 26
+      let digit_width = 44
+      for d in 0..<config.exam_number_digits {
+        let dx = MARGIN + d * digit_width
+        sb.write_string(
+          "<rect x=\"\{dx}\" y=\"\{y}\" width=\"34\" height=\"20\" fill=\"none\" stroke=\"#333\"/>\n",
+        )
+        for n in 0..<10 {
+          let by = y + 24 + n * 19
+          sb.write_string(
+            "<rect x=\"\{dx + 4}\" y=\"\{by}\" width=\"26\" height=\"16\" rx=\"8\" fill=\"none\" stroke=\"#333\"/>\n",
+          )
+          text_element(sb, dx + 17, by + 13, 12, "middle", false, "\{n}")
+        }
+      }
+      y += 24 + 10 * 19 + 8
     }
   } else {
     text_element(
@@ -419,12 +610,16 @@ fn render_page_body(
     )
     y += 16
   }
-  let content_width = PAGE_WIDTH - MARGIN * 2
   for row in rows {
     match row {
       Heading(section) => {
         let heading = "\{section.title}（共 \{section.count} 题，\{kind_label(section.kind)}）"
         text_element(sb, MARGIN, y + 24, 17, "start", true, heading)
+        let score_x = PAGE_WIDTH - MARGIN - 96
+        sb.write_string(
+          "<rect x=\"\{score_x}\" y=\"\{y + 4}\" width=\"96\" height=\"26\" fill=\"none\" stroke=\"#333\"/>\n",
+        )
+        text_element(sb, score_x + 8, y + 22, 13, "start", false, "得分")
         y += SECTION_HEADER_HEIGHT
       }
       Questions(section, numbers) => {
@@ -508,7 +703,8 @@ pub fn render_svg(config : SheetConfig) -> String {
 
 ///|
 /// A ready-made demo exam used by `cmd/main` and the README example:
-/// 20 single choice, 10 true/false and 10 fill-in-the-blank questions.
+/// 20 single choice, 10 true/false, 10 fill-in-the-blank and
+/// 2 subjective questions, with exam-number bubbles and barcode area.
 pub fn demo_config() -> SheetConfig {
   sheet_config(
     "七年级数学期中考试答题卡",
@@ -516,6 +712,7 @@ pub fn demo_config() -> SheetConfig {
       choice_section("一、单项选择题", 20, options=4, start=1),
       true_false_section("二、判断题", 10, start=21),
       fill_blank_section("三、填空题", 10, start=31),
+      subjective_section("四、解答题", 2, lines=6, start=41, score=12),
     ],
     subtitle="满分 100 分 · 考试时间 90 分钟",
     columns=3,

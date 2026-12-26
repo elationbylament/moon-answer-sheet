@@ -19,7 +19,7 @@ test "kind labels are Chinese" {
 test "demo config is valid and counts questions" {
   let config = demo_config()
   assert_eq(validate(config).length(), 0)
-  assert_eq(total_questions(config), 40)
+  assert_eq(total_questions(config), 42)
 }
 
 ///|
@@ -73,7 +73,7 @@ test "question numbering continues across sections" {
   assert_true(svg.contains(">1.</text>"))
   assert_true(svg.contains(">20.</text>"))
   assert_true(svg.contains(">21.</text>"))
-  assert_true(svg.contains(">40.</text>"))
+  assert_true(svg.contains(">42.</text>"))
 }
 
 ///|
@@ -129,5 +129,73 @@ test "student info can be hidden" {
     [choice_section("一", 4)],
     show_student_info=false,
   )
-  assert_false(render_svg(config).contains("考号"))
+  assert_false(render_svg(config).contains("座位号"))
+}
+
+///|
+test "card face has barcode area, notices and exam bubbles" {
+  let svg = render_svg(demo_config())
+  assert_true(svg.contains("条形码粘贴区"))
+  assert_true(svg.contains("缺考标记"))
+  assert_true(svg.contains("注意事项"))
+  assert_true(svg.contains("考号填涂区"))
+  assert_true(svg.contains("fill=\"black\""))
+  assert_true(svg.contains("得分"))
+}
+
+///|
+test "subjective section renders writing box with score" {
+  let config = sheet_config("考试", [
+    subjective_section("一、解答题", 1, lines=5, start=1, score=10),
+  ])
+  let svg = render_svg(config)
+  assert_true(svg.contains("主观题"))
+  assert_true(svg.contains("10 分"))
+  assert_true(svg.contains("请在答题区域内作答"))
+  assert_eq(validate(config).length(), 0)
+}
+
+///|
+test "validation rejects bad subjective lines and exam digits" {
+  let bad = sheet_config(
+    "考试",
+    [subjective_section("一", 1, lines=0)],
+    exam_number_digits=13,
+  )
+  assert_eq(validate(bad).length(), 2)
+}
+
+///|
+test "exam bubbles can be turned off" {
+  let config = sheet_config(
+    "随堂小测",
+    [choice_section("一", 4)],
+    exam_number_digits=0,
+    show_barcode_area=false,
+    show_notices=false,
+  )
+  let svg = render_svg(config)
+  assert_false(svg.contains("考号填涂区"))
+  assert_false(svg.contains("条形码粘贴区"))
+  assert_false(svg.contains("注意事项"))
+}
+
+///|
+test "pdf output is a well-formed document" {
+  let pdf = render_pdf(demo_config())
+  assert_true(pdf.has_prefix("%PDF-1.4"))
+  assert_true(pdf.contains("/MediaBox [0 0 595.28 841.89]"))
+  assert_true(pdf.contains("STSong-Light"))
+  assert_true(pdf.contains("startxref"))
+  assert_true(pdf.contains("%%EOF"))
+  // two pages in the demo
+  assert_true(pdf.contains("/Count 2"))
+}
+
+///|
+test "html output embeds printable A4 pages" {
+  let html = render_html(demo_config())
+  assert_true(html.contains("@page{size:A4"))
+  assert_true(html.contains("七年级数学期中考试答题卡"))
+  assert_true(html.contains("window.print()"))
 }
